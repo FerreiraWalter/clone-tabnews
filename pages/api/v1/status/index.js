@@ -1,9 +1,30 @@
-import database from '../../../../infra/database.js'
+import database from "../../../../infra/database"
 
 async function status(request, response) {
-  const result = await database.query('SELECT 1 + 1 as sum')
-  console.log("result", result.rows[0].sum)
-  response.status(200).json({ chave: "valor" })
+  const updatedAt = new Date().toISOString()
+  const databaseName = process.env.POSTGRES_DB
+
+  const databaseVersion = await database.query("SHOW server_version;")
+  const maxConnections = await database.query("SHOW max_connections;")
+  const openedConnections = await database.query({
+    text: "SELECT COUNT(*)::int FROM pg_stat_activity WHERE datname=$1;",
+    values: [databaseName]
+  })
+
+  const databaseVersionValue = databaseVersion.rows[0].server_version
+  const maxConnectionsValue = maxConnections.rows[0].max_connections
+  const openedConnectionsValue = openedConnections.rows[0].count
+
+  response.status(200).json({
+    updated_at: updatedAt,
+    dependencies: {
+      database: {
+        version: databaseVersionValue,
+        max_connections: parseInt(maxConnectionsValue),
+        opened_connections: openedConnectionsValue
+      }
+    }
+  })
 }
 
 export default status
